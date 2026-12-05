@@ -16,6 +16,8 @@ class ClockGate:
     def __init__(self):
         self.latest = None
         self.last_seen_at = None
+        self.candidate = None
+        self.candidate_at = None
         self.finished = False
 
     def accept(self, reading, now=None):
@@ -23,12 +25,21 @@ class ClockGate:
             return False
         minutes, seconds = reading
         current = minutes * 60 + seconds
+        when = time.monotonic() if now is None else now
+        if self.latest is None:
+            if self.candidate is None:
+                self.candidate, self.candidate_at = current, when
+                return False
+            elapsed = max(0.0, when - self.candidate_at)
+            if current < self.candidate - 5 or current > self.candidate + max(30.0, elapsed * 20.0 + 10.0):
+                self.candidate, self.candidate_at = current, when
+                return False
+            self.latest, self.last_seen_at = current, when
         if self.latest is not None and current < self.latest - 5:
             return False
-        when = time.monotonic() if now is None else now
         if self.latest is not None:
             elapsed = max(0.0, when - self.last_seen_at)
-            if current > self.latest + max(120.0, elapsed * 20.0 + 10.0):
+            if current > self.latest + max(30.0, elapsed * 20.0 + 10.0):
                 return False
         self.latest = max(current, self.latest or 0)
         self.last_seen_at = when
@@ -87,7 +98,7 @@ def main():
             state = states[-1] if states else ''
             age = int(time.time() * 1000) - timestamp(state)
             frame = frame_of(state)
-            if (eligible and not paused and frame >= 30 and 0 <= age <= 2200 and
+            if (eligible and not paused and frame >= 30 and 0 <= age <= 4000 and
                     time.monotonic() - last_move >= next_move_after):
                 start_x, start_y = 80, 270
                 end_x = rng.choice([55, 65, 95, 110, 120])
