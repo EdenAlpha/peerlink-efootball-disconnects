@@ -8,7 +8,8 @@ frame, and demo-manager fields from a selected process at 100 ms intervals.
 It also samples the previously identified completion byte and transition
 substate, so a stall while waiting for completion can be distinguished from
 a later stall in that transition. It also samples the settings-exchange task
-and its ready state for comparison before kickoff. It opens `/proc/PID/mem`
+and its ready state for comparison before kickoff. It records selected mode
+and queue fields needed to inspect the later restart wait. It opens `/proc/PID/mem`
 read-only, checks the exact supported engine build,
 does not attach a debugger, and never writes into the target process. Failed
 or unavailable reads are reported as unavailable. Samples can miss shorter

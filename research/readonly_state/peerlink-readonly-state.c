@@ -48,6 +48,11 @@ static uint64_t pointer_at(int fd, uint64_t address) {
     return read_at(fd, address, &value, sizeof(value)) ? value : 0;
 }
 
+static int pointer_present_at(int fd, uint64_t address) {
+    uint64_t value;
+    return read_at(fd, address, &value, sizeof(value)) ? value != 0 : -1;
+}
+
 static int selftest(void) {
     volatile uint64_t sample = UINT64_C(0x1234567890abcdef);
     uint64_t out = 0;
@@ -55,6 +60,18 @@ static int selftest(void) {
     if (fd < 0) return 1;
     int ok = read_at(fd, (uint64_t)(uintptr_t)&sample, &out, sizeof(out)) && out == sample;
     ok = ok && !read_at(fd, 0, &out, sizeof(out));
+    uint8_t queue[0x150] = {0};
+    const uint32_t key = 0x203, state = 1, counter = 42;
+    const uint64_t result = 0x1234;
+    memcpy(queue+0x50, &key, sizeof(key));
+    memcpy(queue+0x54, &state, sizeof(state));
+    memcpy(queue+0x58, &counter, sizeof(counter));
+    memcpy(queue+0x148, &result, sizeof(result));
+    queue[0x60] = 1;
+    uint64_t address = (uint64_t)(uintptr_t)queue;
+    ok = ok && word_at(fd, address+0x50) == 0x203 && word_at(fd, address+0x54) == 1;
+    ok = ok && word_at(fd, address+0x58) == 42 && byte_at(fd, address+0x60) == 1;
+    ok = ok && pointer_present_at(fd, address+0x148) == 1 && pointer_present_at(fd, 1) == -1;
     close(fd);
     if (!ok) return 1;
     puts("read-only memory observer self-test passed");
@@ -80,7 +97,7 @@ int main(int argc, char **argv) {
     if (!read_at(fd, base + 0x318, build, sizeof(build)) || memcmp(build, expected, sizeof(build))) {
         fprintf(stderr, "unsupported engine build\n"); close(fd); return 5;
     }
-    puts("time_ms,match,phase,subphase,core,resume_complete,resume_state,resume_waiting,resume_mode,flag148,flag149,flag14e,flag159,flag169a4,gate,frame,pending_stop,stopped,demo_manager_present,demo_manager_busy,demo_actor_present,settings_present,settings_state,settings_ready,settings_changed,settings_seen");
+    puts("time_ms,match,phase,subphase,core,resume_complete,resume_state,resume_waiting,resume_mode,flag148,flag149,flag14e,flag159,flag169a4,gate,frame,pending_stop,stopped,demo_manager_present,demo_manager_busy,demo_actor_present,settings_present,settings_state,settings_ready,settings_changed,settings_seen,context_mode,queue_present,queue_key,queue_state,queue_counter,queue_result_present,queue_slot60,queue_slot80,queue_slota0,queue_slotc0,queue_slote0");
     fflush(stdout);
     struct timespec interval = {.tv_sec = 0, .tv_nsec = 100000000};
     struct timespec start, wall, now;
@@ -134,12 +151,28 @@ int main(int argc, char **argv) {
                 continue;
             }
         }
+        uint64_t service_inner=service ? pointer_at(fd,service+8) : 0;
+        uint64_t context=pointer_at(fd,base+0xa8b8a18);
+        int context_mode=context ? byte_at(fd,context) : -1;
+        uint64_t queue=(service_inner && pointer_at(fd,service)==base+0x9b45790)
+            ? pointer_at(fd,service_inner+0xe0) : 0;
+        int queue_key=-1, queue_state=-1, queue_counter=-1, queue_result=-1;
+        int q60=-1, q80=-1, qa0=-1, qc0=-1, qe0=-1;
+        if (queue) {
+            queue_key=word_at(fd,queue+0x50); queue_state=word_at(fd,queue+0x54);
+            queue_counter=word_at(fd,queue+0x58);
+            queue_result=pointer_present_at(fd,queue+0x148);
+            q60=byte_at(fd,queue+0x60); q80=byte_at(fd,queue+0x80);
+            qa0=byte_at(fd,queue+0xa0); qc0=byte_at(fd,queue+0xc0);
+            qe0=byte_at(fd,queue+0xe0);
+        }
         clock_gettime(CLOCK_REALTIME, &wall);
         int64_t ms=(int64_t)wall.tv_sec*1000 + wall.tv_nsec/1000000;
-        printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+        printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
                ms, match != 0, phase, sub, core, complete, resume_state, waiting, mode, f148, f149, f14e, f159, f169a4,
                gate, frame, pending, stopped, manager != 0, manager_busy, actor_present,
-               settings != 0, settings_state, settings_ready, settings_changed, settings_seen);
+               settings != 0, settings_state, settings_ready, settings_changed, settings_seen,
+               context_mode, queue!=0, queue_key, queue_state, queue_counter, queue_result, q60, q80, qa0, qc0, qe0);
         fflush(stdout);
         nanosleep(&interval, NULL);
     }
