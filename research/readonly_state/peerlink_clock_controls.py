@@ -18,21 +18,32 @@ class ClockGate:
         self.last_seen_at = None
         self.candidate = None
         self.candidate_at = None
+        self.candidate_count = 0
         self.finished = False
 
-    def accept(self, reading, now=None):
-        if reading is None or self.finished:
+    def accept(self, reading, frame, now=None):
+        if reading is None or self.finished or frame < 30:
             return False
         minutes, seconds = reading
         current = minutes * 60 + seconds
+        # A loose bound from this test engine's recorded frame/clock pairs.
+        # Rejected reads merely suppress controls; they never move the game.
+        if current > frame * 0.75 + 90:
+            return False
         when = time.monotonic() if now is None else now
         if self.latest is None:
             if self.candidate is None:
                 self.candidate, self.candidate_at = current, when
+                self.candidate_count = 1
                 return False
             elapsed = max(0.0, when - self.candidate_at)
             if current < self.candidate - 5 or current > self.candidate + max(30.0, elapsed * 20.0 + 10.0):
                 self.candidate, self.candidate_at = current, when
+                self.candidate_count = 1
+                return False
+            self.candidate, self.candidate_at = current, when
+            self.candidate_count += 1
+            if self.candidate_count < 3:
                 return False
             self.latest, self.last_seen_at = current, when
         if self.latest is not None and current < self.latest - 5:
@@ -80,10 +91,6 @@ def main():
         try:
             shot.write_bytes(adb('exec-out', 'screencap', '-p'))
             reading = read_clock(shot)
-            eligible = gate.accept(reading)
-            if gate.finished:
-                print(f'Stopped safely at visible game clock {reading[0]}:{reading[1]:02d}.', flush=True)
-                return
             lines = tail_events()
             if any('BOT_HALFTIME_MENU' in line or 'FIRST_NATIVE_FAILURE' in line for line in lines):
                 print('Stopped on halftime or match failure.', flush=True)
@@ -98,6 +105,10 @@ def main():
             state = states[-1] if states else ''
             age = int(time.time() * 1000) - timestamp(state)
             frame = frame_of(state)
+            eligible = gate.accept(reading, frame if 0 <= age <= 4000 else 0)
+            if gate.finished:
+                print(f'Stopped safely at visible game clock {reading[0]}:{reading[1]:02d}.', flush=True)
+                return
             if (eligible and not paused and frame >= 30 and 0 <= age <= 4000 and
                     time.monotonic() - last_move >= next_move_after):
                 start_x, start_y = 80, 270
