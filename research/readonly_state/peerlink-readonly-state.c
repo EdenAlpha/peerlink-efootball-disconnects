@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
     if (!read_at(fd, base + 0x318, build, sizeof(build)) || memcmp(build, expected, sizeof(build))) {
         fprintf(stderr, "unsupported engine build\n"); close(fd); return 5;
     }
-    puts("time_ms,match,phase,subphase,core,resume_complete,resume_state,resume_waiting,resume_mode,flag148,flag149,flag14e,flag159,flag169a4,gate,frame,pending_stop,stopped,demo_manager_present,demo_manager_busy,demo_actor_present");
+    puts("time_ms,match,phase,subphase,core,resume_complete,resume_state,resume_waiting,resume_mode,flag148,flag149,flag14e,flag159,flag169a4,gate,frame,pending_stop,stopped,demo_manager_present,demo_manager_busy,demo_actor_present,settings_present,settings_state,settings_ready,settings_changed,settings_seen");
     fflush(stdout);
     struct timespec interval = {.tv_sec = 0, .tv_nsec = 100000000};
     struct timespec start, wall, now;
@@ -122,11 +122,24 @@ int main(int argc, char **argv) {
         uint64_t actor=0;
         int actor_present=-1;
         if (manager && read_at(fd, manager+0x70, &actor, sizeof(actor))) actor_present=actor != 0;
+        uint64_t settings=pointer_at(fd, base+0xa884b28);
+        int settings_state=-1, settings_ready=-1, settings_changed=-1, settings_seen=-1;
+        if (settings) {
+            settings_state=word_at(fd, settings+0x70);
+            settings_ready=byte_at(fd, settings+0x1d0);
+            settings_changed=byte_at(fd, settings+0x328);
+            settings_seen=byte_at(fd, settings+0x329);
+            if (pointer_at(fd, base+0xa884b28)!=settings) {
+                nanosleep(&interval, NULL);
+                continue;
+            }
+        }
         clock_gettime(CLOCK_REALTIME, &wall);
         int64_t ms=(int64_t)wall.tv_sec*1000 + wall.tv_nsec/1000000;
-        printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+        printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
                ms, match != 0, phase, sub, core, complete, resume_state, waiting, mode, f148, f149, f14e, f159, f169a4,
-               gate, frame, pending, stopped, manager != 0, manager_busy, actor_present);
+               gate, frame, pending, stopped, manager != 0, manager_busy, actor_present,
+               settings != 0, settings_state, settings_ready, settings_changed, settings_seen);
         fflush(stdout);
         nanosleep(&interval, NULL);
     }

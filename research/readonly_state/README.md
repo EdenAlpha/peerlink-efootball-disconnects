@@ -7,7 +7,9 @@ are not part of the PeerLink app and do not enable access on a user's phone.
 frame, and demo-manager fields from a selected process at 100 ms intervals.
 It also samples the previously identified completion byte and transition
 substate, so a stall while waiting for completion can be distinguished from
-a later stall in that transition. It opens `/proc/PID/mem` read-only, checks the exact supported engine build,
+a later stall in that transition. It also samples the settings-exchange task
+and its ready state for comparison before kickoff. It opens `/proc/PID/mem`
+read-only, checks the exact supported engine build,
 does not attach a debugger, and never writes into the target process. Failed
 or unavailable reads are reported as unavailable. Samples can miss shorter
 transitions and do not represent complete game state. Use `--selftest` to
