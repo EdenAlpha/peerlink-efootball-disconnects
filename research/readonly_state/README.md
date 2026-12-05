@@ -35,3 +35,11 @@ can be checked with `python3 -m unittest test_clock_controls_v3.py`.
 
 Keep real match recordings, account data, screenshots, and cryptographic keys
 out of this public repository.
+
+`peerlink_clock_controls_v4.py` is a further test-fixture experiment. If a
+goal pause has no matching resume event, it remains paused until the visible
+clock advances on three checks and at least 15 seconds have passed since the
+goal event. It also records bounded control-status diagnostics. This safeguard
+has automated gate tests but has not yet been validated across all goal scenes.
+Run `python3 -m unittest test_clock_controls_v3.py test_clock_controls_v4.py`
+from this directory.
