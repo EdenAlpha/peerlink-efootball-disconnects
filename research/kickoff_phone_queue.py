@@ -109,14 +109,34 @@ def run_command(request, work):
         raise ValueError('Invalid request identifier')
     timeout = max(1, min(int(request.get('timeout', 120)), 900))
     out, err = work / ('stdout-' + request_id), work / ('stderr-' + request_id)
-    with out.open('wb') as stdout, err.open('wb') as stderr:
-        process = subprocess.Popen(['/bin/bash', '-e', '-o', 'pipefail', '-c', request['command']],
-                                   stdout=stdout, stderr=stderr, start_new_session=True)
-        try:
-            exit_code = process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            exit_code = process.wait()
+    # Linux limits the size of a single argv element. Large signed commands
+    # must be read from a private file instead of being passed to bash -c.
+    script = work / ('command-' + request_id + '.sh')
+    created = False
+    try:
+        fd = os.open(script, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        created = True
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(request['command'])
+        with out.open('wb') as stdout, err.open('wb') as stderr:
+            try:
+                process = subprocess.Popen(['/bin/bash', '-e', '-o', 'pipefail', str(script)],
+                                           stdout=stdout, stderr=stderr, start_new_session=True)
+                try:
+                    exit_code = process.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    exit_code = process.wait()
+            except OSError as error:
+                stderr.write(('Unable to start command: ' + str(error) + '\n').encode())
+                exit_code = 1
+    except OSError as error:
+        out.write_bytes(b'')
+        err.write_text('Unable to prepare command: ' + str(error) + '\n', encoding='utf-8')
+        exit_code = 1
+    finally:
+        if created:
+            script.unlink(missing_ok=True)
     response = {'id': request_id, 'exit_code': exit_code,
                 'stdout_b64': encode(out.read_bytes()[-262144:]),
                 'stderr_b64': encode(err.read_bytes()[-262144:])}
