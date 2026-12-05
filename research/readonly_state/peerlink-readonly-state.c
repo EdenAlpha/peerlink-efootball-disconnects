@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
     if (!read_at(fd, base + 0x318, build, sizeof(build)) || memcmp(build, expected, sizeof(build))) {
         fprintf(stderr, "unsupported engine build\n"); close(fd); return 5;
     }
-    puts("time_ms,match,phase,subphase,core,flag148,flag149,flag14e,flag159,flag169a4,gate,frame,pending_stop,stopped,demo_manager_present,demo_manager_busy,demo_actor_present");
+    puts("time_ms,match,phase,subphase,core,resume_complete,resume_state,resume_waiting,resume_mode,flag148,flag149,flag14e,flag159,flag169a4,gate,frame,pending_stop,stopped,demo_manager_present,demo_manager_busy,demo_actor_present");
     fflush(stdout);
     struct timespec interval = {.tv_sec = 0, .tv_nsec = 100000000};
     struct timespec start, wall, now;
@@ -90,9 +90,12 @@ int main(int argc, char **argv) {
         if (now.tv_sec - start.tv_sec >= duration) break;
         uint64_t match = 0;
         if (!read_at(fd, base + 0xa7eec10, &match, sizeof(match))) break;
-        int phase=-1, sub=-1, core=-1, f148=-1, f149=-1, f14e=-1, f159=-1, f169a4=-1;
+        int phase=-1, sub=-1, core=-1, complete=-1, resume_state=-1, waiting=-1, mode=-1;
+        int f148=-1, f149=-1, f14e=-1, f159=-1, f169a4=-1;
         if (match) {
             phase=byte_at(fd, match+0x138); sub=byte_at(fd, match+0x139);
+            complete=byte_at(fd, match+0x141); resume_state=word_at(fd, match+0x2cc);
+            waiting=byte_at(fd, match+0x2d0); mode=byte_at(fd, match+0x2d1);
             f148=byte_at(fd, match+0x148); f149=byte_at(fd, match+0x149);
             f14e=byte_at(fd, match+0x14e); f159=byte_at(fd, match+0x159);
             f169a4=byte_at(fd, match+0x169a4);
@@ -121,8 +124,8 @@ int main(int argc, char **argv) {
         if (manager && read_at(fd, manager+0x70, &actor, sizeof(actor))) actor_present=actor != 0;
         clock_gettime(CLOCK_REALTIME, &wall);
         int64_t ms=(int64_t)wall.tv_sec*1000 + wall.tv_nsec/1000000;
-        printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
-               ms, match != 0, phase, sub, core, f148, f149, f14e, f159, f169a4,
+        printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+               ms, match != 0, phase, sub, core, complete, resume_state, waiting, mode, f148, f149, f14e, f159, f169a4,
                gate, frame, pending, stopped, manager != 0, manager_busy, actor_present);
         fflush(stdout);
         nanosleep(&interval, NULL);

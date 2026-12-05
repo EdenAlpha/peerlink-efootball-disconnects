@@ -5,7 +5,9 @@ are not part of the PeerLink app and do not enable access on a user's phone.
 
 `peerlink-readonly-state.c` samples a small set of match phase, restart,
 frame, and demo-manager fields from a selected process at 100 ms intervals.
-It opens `/proc/PID/mem` read-only, checks the exact supported engine build,
+It also samples the previously identified completion byte and transition
+substate, so a stall while waiting for completion can be distinguished from
+a later stall in that transition. It opens `/proc/PID/mem` read-only, checks the exact supported engine build,
 does not attach a debugger, and never writes into the target process. Failed
 or unavailable reads are reported as unavailable. Samples can miss shorter
 transitions and do not represent complete game state. Use `--selftest` to
