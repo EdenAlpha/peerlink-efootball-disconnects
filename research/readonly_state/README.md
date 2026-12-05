@@ -16,6 +16,10 @@ or unavailable reads are reported as unavailable. Samples can miss shorter
 transitions and do not represent complete game state. Use `--selftest` to
 check its local memory reader before use.
 
+`peerlink-match-category.c` is a separate one-shot read-only probe for the
+pinned 11.2 build. It reports only the numeric room category, launch field,
+and current game mode; it does not print pointers or account data.
+
 The optional `peerlink_clock_ocr.py` and `peerlink_clock_controls.py` operate
 only the test phone's screen to avoid the game's inactivity check. Movement
 requires a recognized game clock and a recent bot play sample, pauses on a
@@ -23,6 +27,11 @@ detected goal, and stops at 38 minutes, halftime, or a recorded failure. The
 OCR fails closed when the screen is not recognized. It has been checked
 against several saved screenshots; the automation is a test fixture, not a
 guarantee against game-side inactivity or repeated-input detection.
+The separate `peerlink_clock_controls_v3.py` can resume movement during the
+second half; its clock gate disables movement from 38:00 through 45:59 and
+after 83:00. It is explicitly stopped during the halftime experiment and
+restarted only after second-half advancement is observed. Its gate behavior
+can be checked with `python3 -m unittest test_clock_controls_v3.py`.
 
 Keep real match recordings, account data, screenshots, and cryptographic keys
 out of this public repository.
